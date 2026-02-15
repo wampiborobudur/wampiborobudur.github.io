@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <!-- Viewport Wajib untuk IFP/Smartboard -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Robot Wampi Borobudur - Classroom Mode</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts (Inter untuk UI Modern) -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* --- RESET & BASIC SETUP --- */
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            /* Mencegah scrollbar muncul di IFP */
+            font-family: 'Inter', sans-serif;
+            background-color: #111827;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* --- IFRAME LAYER (BACKGROUND) --- */
+        /* Iframe tidak ikut di-scale agar resolusi 3D tetap native tajam */
+        #scene-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+        }
+
+        iframe {
+            border: none;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* --- UI LAYER (SCALABLE FOR CONTROLS) --- */
+        /* Layer ini khusus untuk tombol kontrol agar konsisten di IFP */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 1920px;
+            /* Base Reference Width (FHD) */
+            height: 1080px;
+            /* Base Reference Height (FHD) */
+            z-index: 10;
+            pointer-events: none;
+            transform-origin: top left;
+        }
+
+        /* Aktifkan pointer events hanya pada elemen interaktif */
+        .interactive-element {
+            pointer-events: auto;
+            touch-action: manipulation;
+            /* Optimasi touch response */
+        }
+
+        /* --- COMPONENTS STYLING --- */
+        .glass-panel {
+            background: rgba(17, 24, 39, 0.9);
+            /* Lebih gelap untuk kontras tinggi di kelas */
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 2px solid rgba(255, 255, 255, 0.15);
+            /* Border lebih tebal untuk visibilitas */
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Tombol Besar untuk Jari/Stylus IFP */
+        .ifp-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 80px;
+            /* Wajib besar */
+            min-height: 80px;
+            /* Wajib besar */
+            border-radius: 20px;
+            transition: all 0.2s ease;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .ifp-btn:active {
+            transform: scale(0.95);
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        /* Input Form Responsive Style */
+        .ifp-input {
+            width: 100%;
+            /* Padding & Font size diatur via Tailwind classes di HTML agar responsif */
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        .ifp-input:focus {
+            border-color: #fbbf24;
+            /* Amber-400 */
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .ifp-input::placeholder {
+            color: rgba(255, 255, 255, 0.4);
+        }
+
+        /* Teks yang mudah dibaca dari jarak jauh */
+        .classroom-text {
+            font-size: 1.2rem;
+            line-height: 1.6;
+            color: #e5e7eb;
+        }
+
+        /* Animasi Transisi Panel */
+        .slide-panel {
+            transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+
+        /* Loading Animation Styles */
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border-left-color: #000;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+            margin-right: 10px;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- LAYER 1: 3D Scene (Native Resolution) -->
+    <main id="scene-layer">
+        <iframe id="tourFrame" src="https://indonesiavirtualtour.com/storage/destination/candi-borobudur/src/index.htm"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; xr-spatial-tracking"
+            allowfullscreen>
+        </iframe>
+    </main>
+
+    <!-- LAYER LOGIN: Terpisah dari UI Layer agar responsif di HP (Tidak kena scale IFP) -->
+    <!-- REVISI: Background lebih transparan (bg-black/30) agar view 3D terlihat jelas -->
+    <div id="loginOverlay"
+        class="fixed inset-0 z-[100] flex items-center justify-center bg-black/30 transition-opacity duration-700 p-4">
+
+        <!-- REVISI: Card dibuat lebih kecil (max-w-md untuk HP, max-w-xl untuk Desktop) -->
+        <div
+            class="glass-panel w-full max-w-md md:max-w-xl p-6 rounded-2xl border-amber-500/30 flex flex-col items-center text-center shadow-2xl backdrop-blur-md">
+
+            <!-- Icon lebih kecil -->
+            <div class="bg-amber-500/20 p-3 rounded-full mb-3 border border-amber-500/30">
+                <i data-lucide="bot" class="w-8 h-8 md:w-10 md:h-10 text-amber-400"></i>
+            </div>
+
+            <!-- Judul lebih ringkas -->
+            <h2 class="text-xl md:text-2xl font-bold text-white mb-1">Selamat Datang!</h2>
+            <p class="text-sm text-gray-300 mb-5">Silakan isi data diri sebelum menjelajah.</p>
+
+            <!-- Form lebih compact -->
+            <form id="loginForm" onsubmit="handleLogin(event)" class="w-full space-y-3">
+                <div class="text-left">
+                    <label class="block text-gray-400 text-xs md:text-sm mb-1 ml-1">Nama Lengkap</label>
+                    <input type="text" id="inputNama" name="nama" class="ifp-input p-2.5 text-sm md:text-base"
+                        placeholder="Contoh: Fudak Winduko" required autocomplete="off">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="text-left">
+                        <label class="block text-gray-400 text-xs md:text-sm mb-1 ml-1">Asal Sekolah</label>
+                        <input type="text" id="inputSekolah" name="sekolah"
+                            class="ifp-input p-2.5 text-xs md:text-sm placeholder:text-xs"
+                            placeholder="Contoh: SDN NGADIREJO 03" required autocomplete="off">
+                    </div>
+                    <div class="text-left">
+                        <label class="block text-gray-400 text-xs md:text-sm mb-1 ml-1">Kelas</label>
+                        <input type="text" id="inputKelas" name="kelas" class="ifp-input p-2.5 text-sm md:text-base"
+                            placeholder="Contoh: 4" required autocomplete="off">
+                    </div>
+                </div>
+
+                <!-- Tombol lebih ramping -->
+                <button type="submit" id="btnSubmit"
+                    class="w-full bg-amber-500 hover:bg-amber-400 text-gray-900 font-bold text-base md:text-lg py-3 rounded-xl mt-3 transition transform hover:scale-[1.02] active:scale-95 shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2">
+                    <span>Mulai Menjelajah</span> 🚀
+                </button>
+            </form>
+
+        </div>
+    </div>
+
+    <!-- LAYER 2: Scalable UI (Reference: 1920x1080) -->
+    <!-- Layer ini tetap ada untuk tombol kontrol agar tetap besar di IFP -->
+    <div id="ui-layer">
+
+        <!-- HEADER -->
+        <header class="absolute top-8 left-8 right-8 flex justify-between items-start pointer-events-none">
+            <div class="interactive-element glass-panel p-6 rounded-3xl flex items-center gap-6 animate-fade-in-down">
+                <div class="bg-amber-500/20 p-4 rounded-2xl border border-amber-500/30">
+                    <i data-lucide="bot" class="w-10 h-10 text-amber-400"></i>
+                </div>
+                <div>
+                    <h1 class="text-3xl font-bold text-white tracking-wide">Robot Wampi Borobudur</h1>
+                    <p class="text-gray-300 text-lg mt-1">Mode Pembelajaran Ruang Kelas</p>
+                </div>
+            </div>
+
+            <!-- Status Indikator Kelas (Updated via JS) -->
+            <div id="userStatus"
+                class="interactive-element glass-panel px-6 py-3 rounded-full flex items-center gap-4 opacity-0 transition-opacity duration-1000">
+                <span class="relative flex h-4 w-4">
+                    <span
+                        class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-4 w-4 bg-green-500"></span>
+                </span>
+                <div>
+                    <span class="text-sm text-gray-400 block leading-none mb-1">Pengguna Aktif</span>
+                    <span id="userNameDisplay" class="text-lg font-bold text-green-400 tracking-wider">GUEST</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- SIDEBAR INFO (Desain Besar untuk Baca Jarak Jauh) -->
+        <aside id="infoPanel"
+            class="interactive-element absolute top-40 left-8 bottom-40 w-[500px] glass-panel rounded-3xl p-8 slide-panel -translate-x-[120%] flex flex-col z-50">
+            <div class="flex justify-between items-center mb-6 pb-6 border-b border-white/10">
+                <h2 class="text-2xl font-bold text-amber-400">Tentang Candi</h2>
+                <button onclick="toggleInfo()" class="p-2 hover:bg-white/10 rounded-xl transition">
+                    <i data-lucide="x" class="w-10 h-10 text-white"></i>
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto pr-4 classroom-text space-y-6">
+                <p>
+                    <strong class="text-white block mb-2 text-xl">Monumen Terbesar</strong>
+                    Candi Borobudur adalah candi Buddha terbesar di dunia yang dibangun pada abad ke-9 Masehi masa
+                    pemerintahan Wangsa Syailendra.
+                </p>
+
+                <div class="bg-blue-500/10 p-6 rounded-2xl border border-blue-500/20">
+                    <h3 class="text-blue-400 font-bold mb-4 text-xl flex items-center gap-2">
+                        <i data-lucide="mouse-pointer-2" class="w-6 h-6"></i>
+                        Instruksi IFP
+                    </h3>
+                    <ul class="space-y-3 list-none">
+                        <li class="flex items-center gap-3">
+                            <div class="w-2 h-2 bg-blue-400 rounded-full"></div>
+                            <span>Geser 1 jari untuk melihat sekeliling.</span>
+                        </li>
+                        <li class="flex items-center gap-3">
+                            <div class="w-2 h-2 bg-blue-400 rounded-full"></div>
+                            <span>Cubit 2 jari untuk Zoom In/Out.</span>
+                        </li>
+                        <li class="flex items-center gap-3">
+                            <div class="w-2 h-2 bg-blue-400 rounded-full"></div>
+                            <span>Ketuk panah putih untuk berjalan.</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="bg-amber-500/10 p-6 rounded-2xl border border-amber-500/20">
+                    <h3 class="text-amber-400 font-bold mb-2 text-xl">Fakta Menarik</h3>
+                    <p>Terdiri dari 2.672 panel relief dan 504 arca Buddha.</p>
+                </div>
+            </div>
+        </aside>
+
+        <!-- BOTTOM CONTROLS (Floating Island Besar) -->
+        <footer class="absolute bottom-10 left-0 right-0 flex justify-center pointer-events-none">
+            <div class="interactive-element glass-panel p-4 rounded-3xl flex items-center gap-4">
+
+                <button onclick="toggleInfo()" class="ifp-btn group relative" aria-label="Informasi">
+                    <i data-lucide="info" class="w-10 h-10 text-white group-hover:text-amber-400 transition"></i>
+                    <span
+                        class="absolute -top-16 bg-black/80 px-4 py-2 rounded-lg text-lg opacity-0 group-hover:opacity-100 transition whitespace-nowrap">Info</span>
+                </button>
+
+                <div class="w-[2px] h-12 bg-white/10 mx-2"></div>
+
+                <button onclick="reloadIframe()" class="ifp-btn group relative" aria-label="Reset">
+                    <i data-lucide="rotate-ccw" class="w-10 h-10 text-white group-hover:text-blue-400 transition"></i>
+                    <span
+                        class="absolute -top-16 bg-black/80 px-4 py-2 rounded-lg text-lg opacity-0 group-hover:opacity-100 transition whitespace-nowrap">Reset
+                        Posisi</span>
+                </button>
+
+                <button onclick="toggleFullscreen()"
+                    class="ifp-btn group bg-green-600/20 border-green-500/30 hover:bg-green-600/40 relative"
+                    aria-label="Layar Penuh">
+                    <i data-lucide="maximize" class="w-10 h-10 text-green-400 group-hover:text-white transition"></i>
+                    <span
+                        class="absolute -top-16 bg-black/80 px-4 py-2 rounded-lg text-lg opacity-0 group-hover:opacity-100 transition whitespace-nowrap">Fullscreen</span>
+                </button>
+
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // ============================================
+        // KONFIGURASI GOOGLE SHEET
+        // Tempel URL Apps Script Anda di antara tanda kutip di bawah ini:
+        const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxkowAkiBaHI9xA1koTK4iUwZdJLYYkQiZ2W3xCFWjPKW1s1_xgsE1zEFK2eCUZFQg6/exec'; // CONTOH: 'https://script.google.com/macros/s/AKfycbx.../exec'
+        // ============================================
+
+
+        // --- 1. IFP SCALING ENGINE ---
+        const uiLayer = document.getElementById('ui-layer');
+        const BASE_WIDTH = 1920;
+        const BASE_HEIGHT = 1080;
+
+        function resizeUI() {
+            const screenWidth = window.innerWidth;
+            const screenHeight = window.innerHeight;
+            let scale = screenWidth / BASE_WIDTH;
+            uiLayer.style.transform = `scale(${scale})`;
+            const scaledHeight = BASE_HEIGHT * scale;
+            if (scaledHeight < screenHeight) {
+                // uiLayer.style.top = `${(screenHeight - scaledHeight) / 2}px`;
+            } else {
+                uiLayer.style.top = '0px';
+            }
+        }
+        window.addEventListener('load', resizeUI);
+        window.addEventListener('resize', resizeUI);
+
+        // --- 2. LOGIN LOGIC (UPDATED WITH GOOGLE SHEETS) ---
+        function handleLogin(e) {
+            e.preventDefault();
+
+            const btnSubmit = document.getElementById('btnSubmit');
+            const originalBtnText = btnSubmit.innerHTML;
+
+            // Ambil data
+            const nama = document.getElementById('inputNama').value;
+            const sekolah = document.getElementById('inputSekolah').value;
+            const kelas = document.getElementById('inputKelas').value;
+
+            if (nama && sekolah && kelas) {
+                // UI Loading
+                btnSubmit.disabled = true;
+                btnSubmit.innerHTML = '<div class="spinner"></div> Menyimpan...';
+
+                const dataToSend = {
+                    nama: nama,
+                    sekolah: sekolah,
+                    kelas: kelas
+                };
+
+                // Fungsi untuk melanjutkan masuk ke aplikasi (dipanggil baik sukses maupun gagal kirim data)
+                const proceedToApp = () => {
+                    // Update UI Header
+                    document.getElementById('userNameDisplay').textContent = `HALO, ${nama.toUpperCase()}`;
+                    document.getElementById('userStatus').style.opacity = '1';
+
+                    // Sembunyikan Overlay
+                    const overlay = document.getElementById('loginOverlay');
+                    overlay.style.opacity = '0';
+                    setTimeout(() => {
+                        overlay.style.display = 'none';
+                        setTimeout(() => {
+                            if (!isInfoOpen) toggleInfo();
+                        }, 500);
+                    }, 700);
+                };
+
+                // Kirim Data ke Google Sheet
+                if (GOOGLE_SCRIPT_URL) {
+                    fetch(GOOGLE_SCRIPT_URL, {
+                        method: 'POST',
+                        mode: 'no-cors', // Penting untuk menghindari error CORS pada Apps Script sederhana
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify(dataToSend)
+                    })
+                        .then(response => {
+                            // Karena mode no-cors, kita anggap sukses jika tidak ada error network
+                            console.log('Data terkirim ke Spreadsheet');
+                            btnSubmit.innerHTML = 'Berhasil! ✅';
+                            setTimeout(proceedToApp, 800);
+                        })
+                        .catch(error => {
+                            console.error('Gagal kirim data:', error);
+                            // Tetap lanjut masuk meski gagal simpan data (agar kelas tidak terhambat)
+                            btnSubmit.innerHTML = 'Offline Mode ⚠️';
+                            setTimeout(proceedToApp, 1000);
+                        });
+                } else {
+                    // Jika URL belum diisi
+                    console.warn('URL Google Script belum diisi');
+                    setTimeout(proceedToApp, 500);
+                }
+            }
+        }
+
+        // --- 3. APPLICATION LOGIC ---
+        lucide.createIcons();
+        const iframe = document.getElementById('tourFrame');
+        const infoPanel = document.getElementById('infoPanel');
+        let isInfoOpen = false;
+
+        function toggleInfo() {
+            isInfoOpen = !isInfoOpen;
+            if (isInfoOpen) {
+                infoPanel.classList.remove('-translate-x-[120%]');
+                infoPanel.classList.add('translate-x-0');
+            } else {
+                infoPanel.classList.remove('translate-x-0');
+                infoPanel.classList.add('-translate-x-[120%]');
+            }
+        }
+
+        function reloadIframe() {
+            const btn = event.currentTarget;
+            btn.classList.add('animate-spin');
+            setTimeout(() => btn.classList.remove('animate-spin'), 500);
+
+            const currentSrc = iframe.src;
+            iframe.src = '';
+            setTimeout(() => { iframe.src = currentSrc; }, 100);
+        }
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen();
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                }
+            }
+        }
+
+        window.onload = function () {
+            resizeUI();
+        };
+    </script>
+</body>
+
+</html>
